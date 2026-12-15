@@ -3,6 +3,7 @@
 > **Fork addition: [native macOS live screen saver](macos-screensaver/README.md).**
 > Original Cybercenter pixel layers + live local telemetry, hosted by macOS ScreenSaver.
 > Apple Silicon prototype; no network or microphone; OPSEC remains a visual simulation.
+> This selects the idle saver only. Integration behind the actual macOS clock/password controls is [being corrected separately](macos-lockscreen/README.md) and is not yet activated.
 
 <h1>C Y B E R C E N T E R</h1>
 

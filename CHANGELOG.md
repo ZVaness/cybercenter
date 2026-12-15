@@ -1,5 +1,11 @@
 # Changelog
 
+## Native lock-screen correction — in progress, 2026-12-16
+
+- Clarified that the 0.1.0 saver selects Idle and does not provide a verified background behind macOS clock/password controls.
+- Added an isolated, non-mutating private Wallpaper.framework runtime/surface probe and synthetic descriptor promotion/restoration checks, retaining AuraFlow's MIT attribution for its minimal module interfaces.
+- Confirmed native display and idle presentation assertion creation and initialization of Cybercenter by the system's real saver host. No active lock-screen presentation, foreground-session switch or per-account activation is claimed.
+
 ## macOS screen saver prototype 0.1.0 — 2026-12-16
 
 - Added a native Apple Silicon `ScreenSaverView` wrapper around the original Cybercenter Rust rendering engine, including direct RGBA-layer compositing and styled text.
