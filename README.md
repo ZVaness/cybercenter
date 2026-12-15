@@ -3,7 +3,7 @@
 > **Fork addition: [native macOS live screen saver](macos-screensaver/README.md).**
 > Original Cybercenter pixel layers + live local telemetry, hosted by macOS ScreenSaver.
 > Apple Silicon prototype; no network or microphone; OPSEC remains a visual simulation.
-> This selects the idle saver only. Integration behind the actual macOS clock/password controls is [being corrected separately](macos-lockscreen/README.md) and is not yet activated.
+> The 0.1.0 release selects the idle saver only. A separate [per-user native lock-screen agent](macos-lockscreen/README.md) is installed for octa; visible clock/password-background playback still awaits verification in octa's foreground session.
 
 <h1>C Y B E R C E N T E R</h1>
 

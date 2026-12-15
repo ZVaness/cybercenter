@@ -1,4 +1,6 @@
 import Foundation
+import AppKit
+import Darwin
 
 /// Only Desktop descriptors are temporarily promoted, after a confirmed lock.
 /// On unlock, restore only descriptors still owned by this module.
@@ -6,6 +8,18 @@ final class LockScreenRoutes {
     let store: URL
     let journal: URL
     let saver: URL
+    var hasJournal: Bool { FileManager.default.fileExists(atPath: journal.path) }
+
+    func isPromoted() throws -> Bool {
+        var found = false
+        var allOwned = true
+        _ = map(try dictionary(Data(contentsOf: store))) { _, node in
+            found = true
+            allOwned = allOwned && owns(node["Desktop"])
+            return node
+        }
+        return found && allOwned
+    }
 
     init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         store = home.appendingPathComponent("Library/Application Support/com.apple.wallpaper/Store/Index.plist")
@@ -82,6 +96,81 @@ final class LockScreenRoutes {
             return next
         }
         return try data(updated)
+    }
+
+    @MainActor
+    func promoteForConfirmedLock() async throws {
+        guard LockScreenBridge.confirmedLocked() else { throw BridgeError.wrongSession }
+        if hasJournal {
+            guard try isPromoted() else { throw BridgeError.concurrentChange }
+            return
+        }
+        try validateSaver()
+        try await withStoppedAgent {
+            guard LockScreenBridge.confirmedLocked() else { throw BridgeError.wrongSession }
+            let original = try Data(contentsOf: store)
+            let (updated, saved) = try planPromotion(original)
+            try FileManager.default.createDirectory(at: journal.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try saved.write(to: journal, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: journal.path)
+            guard try Data(contentsOf: store) == original else {
+                try FileManager.default.removeItem(at: journal)
+                throw BridgeError.concurrentChange
+            }
+            try updated.write(to: store, options: .atomic)
+        }
+    }
+
+    @MainActor
+    func restoreOwnedDesktop() async throws {
+        guard hasJournal else { return }
+        try await withStoppedAgent {
+            let original = try Data(contentsOf: store)
+            let saved = try Data(contentsOf: journal)
+            let restored = try planRestore(original, saved: saved)
+            guard try Data(contentsOf: store) == original else { throw BridgeError.concurrentChange }
+            try restored.write(to: store, options: .atomic)
+            try FileManager.default.removeItem(at: journal)
+        }
+    }
+
+    @MainActor
+    private func withStoppedAgent(_ update: () throws -> Void) async throws {
+        // NSRunningApplication is scoped to this graphical login session.
+        // No process belonging to another login is selected or terminated.
+        let old = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.wallpaper.agent")
+        guard !old.isEmpty else { throw BridgeError.agentUnavailable }
+        for app in old { app.terminate() }
+        let deadline = Date().addingTimeInterval(2)
+        while old.contains(where: { !$0.isTerminated }) && Date() < deadline {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        guard old.allSatisfy({ $0.isTerminated }) else { throw BridgeError.agentUnavailable }
+        do {
+            try update()
+        } catch {
+            try? await restartAgent(excluding: Set(old.map(\.processIdentifier)))
+            throw error
+        }
+        try await restartAgent(excluding: Set(old.map(\.processIdentifier)))
+    }
+
+    @MainActor
+    func testAgentRefresh() async throws { try await withStoppedAgent {} }
+
+    @MainActor
+    private func restartAgent(excluding old: Set<pid_t>) async throws {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        let url = URL(fileURLWithPath: "/System/Library/CoreServices/WallpaperAgent.app")
+        _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        let deadline = Date().addingTimeInterval(3)
+        repeat {
+            let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.wallpaper.agent")
+            if apps.contains(where: { !old.contains($0.processIdentifier) && !$0.isTerminated }) { return }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        } while Date() < deadline
+        throw BridgeError.agentUnavailable
     }
 
 }

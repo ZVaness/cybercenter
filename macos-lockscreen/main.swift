@@ -33,6 +33,16 @@ if args.contains("--test-routes") {
         let safe = try routes.planRestore(current, saved: saved)
         let safeRoot = try PropertyListSerialization.propertyList(from: safe, options: [], format: nil) as! [String: Any]
         precondition(NSDictionary(dictionary: safeRoot["AllSpacesAndDisplays"] as! [String: Any]).isEqual(to: changedRoot["AllSpacesAndDisplays"] as! [String: Any]))
+        // An explicit Idle change during the lock must survive restoration.
+        var idleChanged = try PropertyListSerialization.propertyList(from: promoted, options: [], format: nil) as! [String: Any]
+        var scoped = idleChanged["SystemDefault"] as! [String: Any]
+        let newIdle: [String: Any] = ["Content": ["Choices": [["Provider": "user-selected-new-idle"]]]]
+        scoped["Idle"] = newIdle
+        idleChanged["SystemDefault"] = scoped
+        let idleRestored = try routes.planRestore(encode(idleChanged), saved: saved)
+        let idleRoot = try PropertyListSerialization.propertyList(from: idleRestored, options: [], format: nil) as! [String: Any]
+        let idleScope = idleRoot["SystemDefault"] as! [String: Any]
+        precondition(NSDictionary(dictionary: idleScope["Idle"] as! [String: Any]).isEqual(to: newIdle))
         print("PASS native lock-route promotion, desktop restoration and concurrent user choice preservation; no system settings changed")
         exit(0)
     } catch { fputs("\(error)\n", stderr); exit(1) }
@@ -42,14 +52,28 @@ Task { @MainActor in
     let bridge = LockScreenBridge()
     Runtime.bridge = bridge
     do {
+        if args.contains("--restore") {
+            try await LockScreenRoutes().restoreOwnedDesktop()
+            print("Restored only Desktop descriptors still owned by Cybercenter")
+            exit(0)
+        }
+        if args.contains("--test-agent-refresh") {
+            try await LockScreenRoutes().testAgentRefresh()
+            print("PASS own WallpaperAgent stop/restart; no wallpaper descriptors changed")
+            exit(0)
+        }
+
         if args.contains("--prewarm") {
             try await bridge.prewarm()
             print("Native wallpaper surface acquired; no lock or settings mutation requested")
             exit(0)
         }
-        print("Usage: CybercenterLockScreenBridge --probe | --prewarm | --test-routes")
-        print("This prototype does not activate or change the lock screen.")
-        exit(2)
+        if args.contains("--watch") {
+            try bridge.startWatching()
+        } else {
+            print("Usage: CybercenterLockScreenBridge --probe | --prewarm | --test-routes | --watch")
+            exit(2)
+        }
     } catch {
         fputs("\(error.localizedDescription)\n", stderr)
         exit(1)

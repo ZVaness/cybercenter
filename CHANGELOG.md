@@ -1,5 +1,12 @@
 # Changelog
 
+## Per-user native lock-screen agent — 2026-12-16
+
+- Added a per-user LaunchAgent for octa that waits for its own foreground session, promotes only its wallpaper descriptors after a confirmed lock, and requests the system's native locked presentation without changing authentication.
+- Added private descriptor journaling, restore after unlock/session departure, crash recovery, current-UID validation, changed-wallpaper preservation and bounded native-presentation retries.
+- Added a lifecycle-scoped rendering clock for protected wallpaper hosts, released on stop/detach.
+- Verified synthetic route promotion/restoration including explicit Desktop/Idle changes, own-session WallpaperAgent restart, native runtime capability checks, and actual saver rendering/restart/resize. Installed and running for octa; visible lock-screen playback remains unverified while another account owns the console.
+
 ## Native lock-screen correction — in progress, 2026-12-16
 
 - Clarified that the 0.1.0 saver selects Idle and does not provide a verified background behind macOS clock/password controls.

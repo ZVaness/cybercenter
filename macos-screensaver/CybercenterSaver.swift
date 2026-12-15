@@ -11,6 +11,7 @@ public final class CybercenterSaverView: ScreenSaverView {
     private var renderer: CyberRenderer?
     private var lastFrame: TimeInterval = 0
     private var started = false
+    private var animationClock: DispatchSourceTimer?
 
     public override init?(frame: NSRect, isPreview: Bool) {
         super.init(frame: frame, isPreview: isPreview)
@@ -27,10 +28,19 @@ public final class CybercenterSaverView: ScreenSaverView {
         renderer = CyberRenderer()
         renderer?.update(size: bounds.size, delta: 0.07)
         needsDisplay = true
+        // Protected wallpaper hosts can throttle the standard saver timer.
+        // This clock is active only for the view's real animation lifecycle.
+        let clock = DispatchSource.makeTimerSource(queue: .main)
+        clock.schedule(deadline: .now() + animationTimeInterval, repeating: animationTimeInterval, leeway: .milliseconds(5))
+        clock.setEventHandler { [weak self] in self?.animateOneFrame() }
+        animationClock = clock
+        clock.resume()
         saverLog.info("Started native live rendering")
     }
     public override func stopAnimation() {
         started = false
+        animationClock?.cancel()
+        animationClock = nil
         renderer = nil
         super.stopAnimation()
         saverLog.info("Stopped; released renderer")
@@ -38,6 +48,7 @@ public final class CybercenterSaverView: ScreenSaverView {
     public override func animateOneFrame() {
         guard started else { return }
         let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastFrame >= animationTimeInterval * 0.8 else { return }
         renderer?.update(size: bounds.size, delta: now - lastFrame)
         lastFrame = now
         needsDisplay = true
@@ -47,6 +58,11 @@ public final class CybercenterSaverView: ScreenSaverView {
         bounds.fill()
         renderer?.draw(in: bounds)
     }
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil && started { stopAnimation() }
+    }
+    deinit { animationClock?.cancel() }
 }
 
 private final class CyberRenderer {
