@@ -196,6 +196,22 @@ pub fn runtime_caps() -> GpuCaps {
     RUNTIME_CAPS.with(std::cell::Cell::get)
 }
 
+/// Native hosts consume the existing RGBA layers without terminal escapes or SHM.
+/// The borrowed pixels remain valid only during this callback.
+#[cfg(feature = "native-screensaver")]
+pub fn visit_native_layers(mut visit: impl FnMut(Rect, usize, usize, &[u8])) {
+    KITTY.with(|cell| {
+        let mut st = cell.borrow_mut();
+        for i in 0..MAX_SLOTS {
+            if st.used_mask & (1u64 << i) != 0 {
+                let slot = &st.slots[i];
+                visit(slot.area, slot.fb.w, slot.fb.h, &slot.fb.rgba);
+            }
+        }
+        st.prev_mask = st.used_mask;
+    });
+}
+
 pub fn update_runtime_size(cols: u16, rows: u16) {
     RUNTIME_CAPS.with(|c| {
         let mut caps = c.get();

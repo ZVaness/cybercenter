@@ -3,4 +3,5 @@
 /.venv
 /.agy-router
 *.tmp
+__pycache__/
 

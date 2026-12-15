@@ -46,3 +46,6 @@ mod theme;
 mod threat_view;
 pub mod tracking;
 mod weather_view;
+
+#[cfg(feature = "native-screensaver")]
+mod screensaver;

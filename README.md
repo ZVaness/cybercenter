@@ -1,5 +1,9 @@
 <div align="center">
 
+> **Fork addition: [native macOS live screen saver](macos-screensaver/README.md).**
+> Original Cybercenter pixel layers + live local telemetry, hosted by macOS ScreenSaver.
+> Apple Silicon prototype; no network or microphone; OPSEC remains a visual simulation.
+
 <h1>C Y B E R C E N T E R</h1>
 
 <p><strong>A native HiDPI Linux, macOS &amp; Windows terminal control wall.</strong><br>

@@ -255,7 +255,7 @@ pub(crate) fn render(buf: &mut Buffer, r: Rect, state: &SceneState, h: &Host) {
         return;
     }
     tabs(buf, row(r, 0), page, state.ascii);
-    identity(buf, row(r, 1), h);
+    identity(buf, row(r, 1), h, state.demo);
     let body = rows(r, 2, r.height);
     match page {
         Page::Overview => overview(buf, body, h, ctrl, state),
@@ -296,7 +296,7 @@ fn tabs(buf: &mut Buffer, r: Rect, page: Page, ascii: bool) {
         );
     }
 }
-fn identity(buf: &mut Buffer, r: Rect, h: &Host) {
+fn identity(buf: &mut Buffer, r: Rect, h: &Host, demo: bool) {
     let mut tags = Vec::new();
     if r.width >= 90 {
         if let Some(t) = h.hardware.cpu_celsius {
@@ -313,7 +313,14 @@ fn identity(buf: &mut Buffer, r: Rect, h: &Host) {
     let w = r.width.saturating_sub(details.chars().count() as u16 + 1);
     let host = &h.identity.hostname;
     let name = if w >= 45 && !h.identity.kernel.is_empty() {
-        format!("{host}   Linux {}", h.identity.kernel)
+        let os = if demo || cfg!(target_os = "linux") {
+            "Linux"
+        } else if cfg!(target_os = "macos") {
+            "Darwin"
+        } else {
+            "Windows"
+        };
+        format!("{host}   {os} {}", h.identity.kernel)
     } else {
         host.clone()
     };

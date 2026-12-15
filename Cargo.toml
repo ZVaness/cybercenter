@@ -12,6 +12,12 @@ readme = "README.md"
 keywords = ["tui", "terminal", "dashboard", "monitoring", "visualization"]
 categories = ["command-line-utilities", "visualization"]
 
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[features]
+native-screensaver = []
+
 [dependencies]
 capta = "=0.2.0"
 ratatui = { version = "=0.30.2", default-features = false, features = ["crossterm"] }

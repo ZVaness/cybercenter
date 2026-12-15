@@ -1,0 +1,46 @@
+#import <AppKit/AppKit.h>
+#import <ScreenSaver/ScreenSaver.h>
+#include <sys/resource.h>
+
+// Load the actual built bundle, not a second copy of the Swift implementation.
+int main(int argc, const char *argv[]) {
+    @autoreleasepool {
+        if (argc != 3) { fprintf(stderr, "usage: smoke bundle.saver output.png\n"); return 2; }
+        [NSApplication sharedApplication];
+        NSError *error = nil;
+        NSBundle *bundle = [NSBundle bundleWithPath:@(argv[1])];
+        if (![bundle loadAndReturnError:&error]) { NSLog(@"Bundle load failed: %@", error); return 1; }
+        Class cls = bundle.principalClass;
+        if (![cls isSubclassOfClass:ScreenSaverView.class]) { NSLog(@"Invalid principal class"); return 1; }
+        NSRect frame = NSMakeRect(0, 0, 1920, 1080);
+        ScreenSaverView *view = [[cls alloc] initWithFrame:frame isPreview:YES];
+        if (!view) { NSLog(@"Initialization failed"); return 1; }
+        [view startAnimation];
+        CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
+        for (int i = 0; i < 35; i++) {
+            @autoreleasepool {
+                [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.0 / 15.0]];
+                [view animateOneFrame];
+            }
+        }
+        NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+            pixelsWide:1920 pixelsHigh:1080 bitsPerSample:8 samplesPerPixel:4
+            hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+        [NSGraphicsContext saveGraphicsState];
+        [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithBitmapImageRep:rep]];
+        [view drawRect:frame];
+        [NSGraphicsContext restoreGraphicsState];
+        NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+        if (![png writeToFile:@(argv[2]) atomically:YES]) { NSLog(@"PNG write failed"); return 1; }
+        [view stopAnimation];
+        // Exercise resize, stop/start and a tiny settings preview.
+        view.frame = NSMakeRect(0, 0, 320, 180);
+        [view startAnimation];
+        [view animateOneFrame];
+        [view stopAnimation];
+        struct rusage usage; getrusage(RUSAGE_SELF, &usage);
+        printf("PASS actual bundle load, 35 live frames, PNG, restart and resize; %.2fs; peak RSS %.1f MiB\n",
+            CFAbsoluteTimeGetCurrent() - start, usage.ru_maxrss / 1048576.0);
+    }
+    return 0;
+}
