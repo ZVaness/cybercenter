@@ -1,5 +1,11 @@
 # Changelog
 
+## Keep the user's Desktop separate from lock presentation — 2026-12-21
+
+- Reverted the shared Desktop selection and restored octa's saved wallpaper. Removed the live Desktop promotion method; startup only recovers a legacy journal if present. Runtime lock activation uses the prewarmed Idle provider and direct confirmed lock-shield event.
+- Kept the native clock/password interface entirely under macOS control and retained the soft central treatment.
+- Verified signed Swift build, session-state, legacy restore/concurrent-selection and collector checks. Installed for octa. A real foreground lock at 21:12:32 local time logged system saver activation at the lock edge, a native Locked assertion and locked composition in the system host, followed by unlock. Desktop remains on its saved provider; no actual clock/password screenshot was obtained because UI access timed out. Visual confirmation remains outstanding.
+
 ## Native lock-edge activation correction — 2026-12-21
 
 - Replaced late Desktop promotion and a 500 ms polling-only trigger with a preselected Desktop route, a retained native Idle surface and direct Darwin lock-shield notifications. Confirmed foreground lock is still required before starting the system saver or requesting Locked presentation.

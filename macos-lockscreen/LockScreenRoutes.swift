@@ -2,24 +2,13 @@ import Foundation
 import AppKit
 import Darwin
 
-/// Arm Desktop before locking: loginwindow selects its provider at the shield
-/// edge. Preserve an exact journal for explicit removal, not per-lock churn.
+/// Legacy Desktop journal recovery only. Runtime lock activation never writes
+/// Desktop; the system saver uses its separately selected Idle provider.
 final class LockScreenRoutes {
     let store: URL
     let journal: URL
     let saver: URL
     var hasJournal: Bool { FileManager.default.fileExists(atPath: journal.path) }
-
-    func isPromoted() throws -> Bool {
-        var found = false
-        var allOwned = true
-        _ = map(try dictionary(Data(contentsOf: store))) { _, node in
-            found = true
-            allOwned = allOwned && owns(node["Desktop"])
-            return node
-        }
-        return found && allOwned
-    }
 
     init(home: URL = FileManager.default.homeDirectoryForCurrentUser) {
         store = home.appendingPathComponent("Library/Application Support/com.apple.wallpaper/Store/Index.plist")
@@ -96,30 +85,6 @@ final class LockScreenRoutes {
             return next
         }
         return try data(updated)
-    }
-
-    @MainActor
-    func armDesktop() async throws {
-        guard LockScreenBridge.session() != nil else { throw BridgeError.wrongSession }
-        if hasJournal {
-            guard try isPromoted() else { throw BridgeError.concurrentChange }
-            return
-        }
-        try validateSaver()
-        try await withStoppedAgent {
-            guard LockScreenBridge.session() != nil else { throw BridgeError.wrongSession }
-            let original = try Data(contentsOf: store)
-            let (updated, saved) = try planPromotion(original)
-            try FileManager.default.createDirectory(at: journal.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try saved.write(to: journal, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: journal.path)
-            guard try Data(contentsOf: store) == original else {
-                try FileManager.default.removeItem(at: journal)
-                throw BridgeError.concurrentChange
-            }
-            try updated.write(to: store, options: .atomic)
-        }
-        guard try isPromoted() else { throw BridgeError.concurrentChange }
     }
 
     @MainActor

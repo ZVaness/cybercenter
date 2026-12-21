@@ -78,9 +78,9 @@ final class LockScreenBridge {
         guard getuid() != 0 else { throw BridgeError.wrongSession }
         guard Self.probe(), Self.startSaverFunction != nil else { throw BridgeError.unsupported }
         try routes.validateSaver()
-        // loginwindow can select Desktop before a lock notification arrives.
-        // Select it while arming, retain the original in the private journal.
-        try await routes.armDesktop()
+        // Desktop belongs to the user. Never select this saver there.
+        // The prewarmed Idle surface starts at the confirmed lock edge.
+        if routes.hasJournal { try await routes.restoreOwnedDesktop() }
         try await prewarm()
         activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Prepare the native wallpaper before loginwindow chooses its background")
         let shieldQueue = DispatchQueue(label: "com.zvaness.cybercenter.lock-edge", qos: .userInteractive)
