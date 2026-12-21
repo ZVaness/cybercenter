@@ -5,7 +5,8 @@
 // Load the actual built bundle, not a second copy of the Swift implementation.
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
-        if (argc != 3) { fprintf(stderr, "usage: smoke bundle.saver output.png\n"); return 2; }
+        if (argc != 3 && argc != 4) { fprintf(stderr, "usage: smoke bundle.saver output.png [--lock]\n"); return 2; }
+        if (argc == 4 && strcmp(argv[3], "--lock") == 0) { setenv("CYBERCENTER_PREVIEW_LOCK", "1", 1); }
         [NSApplication sharedApplication];
         NSError *error = nil;
         NSBundle *bundle = [NSBundle bundleWithPath:@(argv[1])];

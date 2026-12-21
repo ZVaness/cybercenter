@@ -344,6 +344,25 @@ pub fn draw(frame: &mut Frame, state: &ViewState, snapshots: &Sources) {
     draw_with_fx(frame, state, snapshots, &mut hits, None);
 }
 
+#[cfg(feature = "native-screensaver")]
+pub(crate) fn draw_native_pane(
+    frame: &mut Frame,
+    rect: Rect,
+    state: &ViewState,
+    index: usize,
+    snapshots: &Sources,
+) {
+    let mut hits = crate::layout::HitMap::default();
+    desk::pane(
+        frame,
+        rect,
+        state,
+        index,
+        &instance_snapshots(state, index, snapshots),
+        &mut hits,
+    );
+}
+
 pub fn draw_with_fx(
     frame: &mut Frame,
     state: &ViewState,

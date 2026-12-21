@@ -81,7 +81,7 @@ impl AgentSnapshot {
                 .map_or_else(|| "UNAVAILABLE".into(), |n| n.to_string())
         ));
         lines.push("CPU: 100% = one logical core".into());
-        lines.push("RAM: summed RSS, shared pages overlap".into());
+        lines.push("RAM = summed RSS; can double-count".into());
         lines.push("Running process != active AI task".into());
         lines
     }

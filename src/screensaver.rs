@@ -17,6 +17,8 @@ use std::{collections::BTreeMap, ffi::c_void, sync::Arc};
 mod agents;
 #[path = "screensaver_host.rs"]
 mod host_panels;
+#[path = "screensaver_lock.rs"]
+mod lock_layout;
 
 #[repr(C)]
 pub struct NativeCell {
@@ -36,6 +38,7 @@ struct Engine {
     sampled: f64,
     owner: std::thread::ThreadId,
     agents: agents::AgentSnapshot,
+    lock_layout: bool,
 }
 
 impl Engine {
@@ -119,6 +122,7 @@ impl Engine {
             sampled: 1.0,
             owner: std::thread::current().id(),
             agents: Default::default(),
+            lock_layout: false,
         }
     }
 
@@ -181,6 +185,10 @@ impl Engine {
         if self
             .terminal
             .draw(|frame| {
+                if self.lock_layout {
+                    lock_layout::draw(frame, &self.view, &self.sources, &self.agents, self.elapsed);
+                    return;
+                }
                 let mut hits = crate::layout::HitMap::default();
                 crate::ui::draw_with_fx(frame, &self.view, &self.sources, &mut hits, None);
                 if let Some(region) = hits.regions.iter().flatten().find(|h| h.target == crate::layout::HitTarget::Pane(2)) {
@@ -262,6 +270,13 @@ pub extern "C" fn cc_saver_create() -> *mut c_void {
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn cc_saver_set_lock_layout(engine: *mut c_void, locked: bool) {
+    if let Some(engine) = unsafe { engine.cast::<Engine>().as_mut() } {
+        engine.lock_layout = locked;
+    }
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn cc_saver_destroy(engine: *mut c_void) {
     if !engine.is_null() {
         drop(unsafe { Box::from_raw(engine.cast::<Engine>()) });
@@ -320,6 +335,52 @@ pub unsafe extern "C" fn cc_saver_layers(context: *mut c_void, callback: LayerCa
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn lock_layout_keeps_native_clock_and_login_center_empty() {
+        let mut engine = Engine::new();
+        engine.lock_layout = true;
+        for (cols, rows) in [(160, 54), (80, 30), (240, 80)] {
+            assert!(engine.frame(cols, rows, 12, 20, 0.1));
+            let safe = lock_layout::safe_center(cols, rows);
+            for y in 0..rows {
+                for x in safe.x..safe.right() {
+                    let cell = &engine.cells[usize::from(y) * usize::from(cols) + usize::from(x)];
+                    assert!(
+                        cell.text[0] == b' ' || cell.text[0] == 0,
+                        "native login area contains text at {x},{y}"
+                    );
+                }
+            }
+            kitty::visit_native_layers(|r, _, _, _| {
+                assert!(
+                    r.right() <= safe.x || r.x >= safe.right(),
+                    "pixel layer overlaps native login area"
+                );
+                assert!(
+                    r.bottom() <= rows - 3,
+                    "pixel layer overlaps bottom system controls"
+                );
+            });
+            for y in rows - 3..rows {
+                for x in 0..cols {
+                    let cell = &engine.cells[usize::from(y) * usize::from(cols) + usize::from(x)];
+                    assert!(
+                        cell.text[0] == b' ' || cell.text[0] == 0,
+                        "bottom system controls contain text"
+                    );
+                }
+            }
+        }
+        engine.lock_layout = false;
+        assert!(engine.frame(160, 54, 12, 20, 0.1));
+        let visible: String = engine
+            .cells
+            .iter()
+            .flat_map(|cell| cell.text.iter().copied().take_while(|b| *b != 0))
+            .map(char::from)
+            .collect();
+        assert!(visible.contains("WIREFRAME"));
+    }
     #[test]
     fn live_native_frame_has_real_metrics_and_pixel_layers() {
         let mut engine = Engine::new();

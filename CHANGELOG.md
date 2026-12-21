@@ -1,5 +1,12 @@
 # Changelog
 
+## Lock-screen composition — 2026-12-21
+
+- Added a dedicated locked wallpaper layout: CPU panels on the left, AI processes and alternating memory/GPU on the right, with an empty center reserved for native macOS clock/avatar/password controls.
+- Kept the six-panel idle saver and automatically select the composition from own-account lock state and the existing bridge marker. The module draws no fake clock or sign-in UI.
+- Added deterministic locked/unlocked preview modes and checks preventing text or RGBA layers from entering the central reserved region, including transitions back to the normal wall.
+- Cleared the bottom system-control strip and removed terminal-only navigation hints from the locked composition. Verified 314 Rust tests, warnings-denied Clippy, both actual-bundle render/lifecycle previews and native host loading. Installed for octa; the captured preview is the background only, not a photograph of the native password UI.
+
 ## CPU and local AI telemetry dashboard — 2026-12-21
 
 - Reworked the six-panel wall into persistent CPU overview, individual CPU cores, local AI process telemetry, memory and alternating GPU/network/disk I/O; retained one wireframe scene.

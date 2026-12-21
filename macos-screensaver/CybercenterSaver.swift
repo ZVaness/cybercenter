@@ -13,13 +13,15 @@ public final class CybercenterSaverView: ScreenSaverView {
     private var lastFrame: TimeInterval = 0
     private var started = false
     private var animationClock: DispatchSourceTimer?
+    private var previewLockLayout: Bool?
 
     public override init?(frame: NSRect, isPreview: Bool) {
         super.init(frame: frame, isPreview: isPreview)
+        previewLockLayout = isPreview ? ProcessInfo.processInfo.environment["CYBERCENTER_PREVIEW_LOCK"] == "1" : nil
         animationTimeInterval = 1.0 / 15.0
         // Supply a real first frame for native wallpaper snapshots, including
         // prewarmed hosts whose animation lifecycle has not started yet.
-        renderer = CyberRenderer()
+        renderer = CyberRenderer(previewLockLayout: previewLockLayout)
         renderer?.update(size: frame.size, delta: 0)
         saverLog.info("Initialized saver; preview=\(isPreview)")
     }
@@ -30,7 +32,7 @@ public final class CybercenterSaverView: ScreenSaverView {
         guard !started else { return }
         started = true
         lastFrame = ProcessInfo.processInfo.systemUptime
-        if renderer == nil { renderer = CyberRenderer() }
+        if renderer == nil { renderer = CyberRenderer(previewLockLayout: previewLockLayout) }
         renderer?.update(size: bounds.size, delta: 0.07)
         needsDisplay = true
         // Protected wallpaper hosts can throttle the standard saver timer.
@@ -73,6 +75,13 @@ public final class CybercenterSaverView: ScreenSaverView {
 private final class CyberRenderer {
     private var engine: UnsafeMutableRawPointer?
     private var nextAgentRead: TimeInterval = 0
+    private var nextLayoutCheck: TimeInterval = 0
+    private var activeLockLayout: Bool?
+    private let previewLockLayout: Bool?
+    private let accountHome: URL = {
+        guard let record = getpwuid(getuid()), let directory = record.pointee.pw_dir else { return FileManager.default.homeDirectoryForCurrentUser }
+        return URL(fileURLWithPath: String(cString: directory))
+    }()
     private var agentDataAvailable: Bool?
     private var cols = 160
     private var rows = 54
@@ -87,17 +96,28 @@ private final class CyberRenderer {
     private var background: [UInt32] = []
     private var bold: [Bool] = []
 
-    init() { engine = cc_saver_create() }
+    init(previewLockLayout: Bool? = nil) {
+        self.previewLockLayout = previewLockLayout
+        engine = cc_saver_create()
+    }
     deinit { if let engine { cc_saver_destroy(engine) } }
     func update(size: CGSize, delta: TimeInterval) {
         guard let engine, size.width > 0, size.height > 0 else { return }
         let uptime = ProcessInfo.processInfo.systemUptime
+        if uptime >= nextLayoutCheck {
+            nextLayoutCheck = uptime + 0.5
+            let locked = previewLockLayout ?? currentSessionLocked()
+            cc_saver_set_lock_layout(engine, locked)
+            if activeLockLayout != locked {
+                saverLog.info("Lock-screen composition active: \(locked)")
+                activeLockLayout = locked
+            }
+        }
         if uptime >= nextAgentRead {
             nextAgentRead = uptime + 5
             // The producer uses the user's normal home, while the system host
             // may report its sandbox container as Foundation's home directory.
-            let home = getpwuid(getuid()).flatMap { $0.pointee.pw_dir }.map { URL(fileURLWithPath: String(cString: $0)) } ?? FileManager.default.homeDirectoryForCurrentUser
-            let file = home.appendingPathComponent("Library/Application Support/CybercenterSaver/agents.json")
+            let file = accountHome.appendingPathComponent("Library/Application Support/CybercenterSaver/agents.json")
             if let attrs = try? FileManager.default.attributesOfItem(atPath: file.path),
                let bytes = attrs[.size] as? NSNumber, bytes.intValue <= 65536,
                let data = try? Data(contentsOf: file) {
@@ -143,6 +163,21 @@ private final class CyberRenderer {
                     provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { return }
             target.images.append((image, CGRect(x: CGFloat(x), y: CGFloat(y), width: CGFloat(cols), height: CGFloat(rows))))
         }
+    }
+    private func currentSessionLocked() -> Bool {
+        if let values = CGSessionCopyCurrentDictionary() as? [String: Any],
+           let uid = values[kCGSessionUserIDKey as String] as? NSNumber, uid.uint32Value == getuid() {
+            if values["CGSSessionScreenIsLocked"] as? Bool == true { return true }
+            if values[kCGSessionOnConsoleKey as String] as? Bool == false { return false }
+        }
+        // A protected host may not receive the CG session dictionary. The
+        // per-user agent writes this marker only after a confirmed own lock.
+        let file = accountHome.appendingPathComponent("Library/Application Support/CybercenterSaver/lockscreen-status.json")
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
+              let size = attributes[.size] as? NSNumber, size.intValue <= 4096,
+              let data = try? Data(contentsOf: file),
+              let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return value["state"] as? String == "native-locked-presentation-acquired"
     }
     private func color(_ rgb: UInt32) -> NSColor {
         if let cached = colorCache[rgb] { return cached }
