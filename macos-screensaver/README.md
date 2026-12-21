@@ -6,18 +6,16 @@ Six panels: CPU overview, per-core CPU, local AI process groups, memory, GPU alt
 
 ## Lock-screen composition
 
-The same module has a second layout for the real locked presentation: two narrow side columns, with CPU overview/cores on the left and AI processes plus alternating memory/GPU on the right. The center stays empty across the full display height for the native macOS clock, avatar and password UI; the bottom strip is also clear for system controls. No duplicate clock or credential control is drawn. The unlocked idle saver retains its full six-panel wall.
+The locked presentation keeps the same six-panel wall. A feathered central band is composited to grayscale and gently darkened, so panel content remains present underneath the native macOS clock/avatar/password UI. The side panels retain their original colors. Native clock and credential controls remain managed by macOS; no replacement login UI is drawn. The ordinary idle saver has no center effect.
 
-The native host checks the own-UID CoreGraphics session state and the existing per-user bridge marker. A confirmed lock selects the side layout; unlock restores the normal composition. Preview hosts use a deterministic choice, so the two modes can be reviewed without locking the computer:
+The native host checks the own-UID CoreGraphics session state and the existing per-user bridge marker. A confirmed lock enables the center effect; unlock restores the normal presentation. Preview hosts use a deterministic choice:
 
 ```sh
 ./macos-screensaver/smoke.sh        # dist/screensaver-preview.png
 ./macos-screensaver/smoke.sh --lock # dist/lockscreen-preview.png
 ```
 
-The lock preview contains the wallpaper only. The blank center is intentional: macOS overlays its own clock and sign-in controls there. Tests assert that both text cells and RGBA layers remain outside that protected center at three viewport sizes and that switching back restores the six-panel wall.
-
-The saver does not instantiate the network FeedManager or audio Capture or read saved Cybercenter config/credentials. Hostname is replaced with `LOCAL MAC`; task command lines and mounted-volume paths are removed from the presentation snapshot. Upstream hardware acquisition uses native OS APIs plus the system `ioreg` utility for GPU/disk counters. Aggregate performance values remain visible to anyone looking at the display.
+The lock preview contains the wallpaper only; macOS overlays its own clock and sign-in controls. Tests assert that central panel content is retained at three viewport sizes and that unlock restores the normal footer. The actual-bundle smoke test also measures RGB channel spread in the rendered center to verify desaturation. Saturation and shading are applied after text/RGBA compositing, with soft edges rather than a rectangular blank cutout.
 
 ## AI process telemetry
 

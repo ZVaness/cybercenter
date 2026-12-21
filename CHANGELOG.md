@@ -1,5 +1,12 @@
 # Changelog
 
+## Soft central treatment on lock — 2026-12-21
+
+- Restored all six panels in the locked presentation, replacing the empty center and side-only layout with a feathered grayscale/dimming treatment beneath native macOS clock/password controls.
+- Applied the effect after text and pixel-layer compositing so both receive the same treatment; outer panels and the unlocked saver keep their colors.
+- Updated checks to require retained center content, normal presentation after unlock and actual raster desaturation in the native preview host. No authentication UI or security setting was changed.
+- Verified 314 Rust tests, warnings-denied Clippy, both actual-bundle lifecycle previews and zero measured RGB channel spread in the central grayscale region. Installed the updated saver for octa; ordinary idle rendering remains colored.
+
 ## Lock-screen composition — 2026-12-21
 
 - Added a dedicated locked wallpaper layout: CPU panels on the left, AI processes and alternating memory/GPU on the right, with an empty center reserved for native macOS clock/avatar/password controls.

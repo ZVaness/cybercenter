@@ -31,6 +31,20 @@ int main(int argc, const char *argv[]) {
         [NSGraphicsContext setCurrentContext:[NSGraphicsContext graphicsContextWithBitmapImageRep:rep]];
         [view drawRect:frame];
         [NSGraphicsContext restoreGraphicsState];
+        if (argc == 4 && strcmp(argv[3], "--lock") == 0) {
+            double spread = 0; NSUInteger samples = 0;
+            for (NSInteger y = 100; y < 980; y += 16) {
+                for (NSInteger x = 740; x < 1180; x += 16) {
+                    NSColor *c = [[rep colorAtX:x y:y] colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+                    double lo = MIN(c.redComponent, MIN(c.greenComponent, c.blueComponent));
+                    double hi = MAX(c.redComponent, MAX(c.greenComponent, c.blueComponent));
+                    spread += hi - lo; samples++;
+                }
+            }
+            double average = spread / MAX(samples, 1);
+            printf("Locked center mean RGB channel spread: %.5f\n", average);
+            if (average > 0.02) { NSLog(@"Locked center did not desaturate"); return 1; }
+        }
         NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
         if (![png writeToFile:@(argv[2]) atomically:YES]) { NSLog(@"PNG write failed"); return 1; }
         [view stopAnimation];

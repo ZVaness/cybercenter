@@ -442,7 +442,7 @@ fn opsec_pane(frame: &mut Frame, r: Rect, state: &ViewState, hits: &mut HitMap) 
     register_pane_tabs(Kind::Opsec, inner, true, &scene, hits);
 }
 
-pub(super) fn pane(
+fn pane(
     frame: &mut Frame,
     r: Rect,
     state: &ViewState,

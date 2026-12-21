@@ -185,10 +185,6 @@ impl Engine {
         if self
             .terminal
             .draw(|frame| {
-                if self.lock_layout {
-                    lock_layout::draw(frame, &self.view, &self.sources, &self.agents, self.elapsed);
-                    return;
-                }
                 let mut hits = crate::layout::HitMap::default();
                 crate::ui::draw_with_fx(frame, &self.view, &self.sources, &mut hits, None);
                 if let Some(region) = hits.regions.iter().flatten().find(|h| h.target == crate::layout::HitTarget::Pane(2)) {
@@ -201,10 +197,13 @@ impl Engine {
                     }
                 }
                 // A saver has no interactive terminal commands.
+                if self.lock_layout {
+                    for region in hits.regions.iter().flatten() { lock_layout::remove_terminal_hints(frame, region.rect); }
+                }
                 let footer = ratatui::layout::Rect::new(0, rows - 2, cols, 2);
                 frame.render_widget(ratatui::widgets::Clear, footer);
                 frame.render_widget(
-                    ratatui::widgets::Paragraph::new("CYBERCENTER LIVE  /  CPU + MEMORY + LOCAL AI PROCESSES\nPROCESS RUNNING DOES NOT MEAN AN AI TASK IS ACTIVE")
+                    ratatui::widgets::Paragraph::new(if self.lock_layout { "" } else { "CYBERCENTER LIVE  /  CPU + MEMORY + LOCAL AI PROCESSES\nPROCESS RUNNING DOES NOT MEAN AN AI TASK IS ACTIVE" })
                         .style(ratatui::style::Style::default().fg(ratatui::style::Color::Rgb(105, 195, 165)).bg(ratatui::style::Color::Rgb(7, 17, 18))),
                     footer,
                 );
@@ -336,38 +335,22 @@ pub unsafe extern "C" fn cc_saver_layers(context: *mut c_void, callback: LayerCa
 mod tests {
     use super::*;
     #[test]
-    fn lock_layout_keeps_native_clock_and_login_center_empty() {
+    fn lock_layout_retains_center_content_and_clears_only_footer() {
         let mut engine = Engine::new();
         engine.lock_layout = true;
         for (cols, rows) in [(160, 54), (80, 30), (240, 80)] {
             assert!(engine.frame(cols, rows, 12, 20, 0.1));
-            let safe = lock_layout::safe_center(cols, rows);
-            for y in 0..rows {
-                for x in safe.x..safe.right() {
-                    let cell = &engine.cells[usize::from(y) * usize::from(cols) + usize::from(x)];
-                    assert!(
-                        cell.text[0] == b' ' || cell.text[0] == 0,
-                        "native login area contains text at {x},{y}"
-                    );
-                }
-            }
-            kitty::visit_native_layers(|r, _, _, _| {
-                assert!(
-                    r.right() <= safe.x || r.x >= safe.right(),
-                    "pixel layer overlaps native login area"
-                );
-                assert!(
-                    r.bottom() <= rows - 3,
-                    "pixel layer overlaps bottom system controls"
-                );
+            let center_text = (0..rows).any(|y| {
+                (cols / 3..cols * 2 / 3).any(|x| {
+                    let c = &engine.cells[usize::from(y) * usize::from(cols) + usize::from(x)];
+                    c.text[0] != b' ' && c.text[0] != 0
+                })
             });
-            for y in rows - 3..rows {
+            assert!(center_text, "locked center must retain panel content");
+            for y in rows - 2..rows {
                 for x in 0..cols {
-                    let cell = &engine.cells[usize::from(y) * usize::from(cols) + usize::from(x)];
-                    assert!(
-                        cell.text[0] == b' ' || cell.text[0] == 0,
-                        "bottom system controls contain text"
-                    );
+                    let c = &engine.cells[usize::from(y) * usize::from(cols) + usize::from(x)];
+                    assert!(c.text[0] == b' ' || c.text[0] == 0);
                 }
             }
         }
@@ -380,6 +363,7 @@ mod tests {
             .map(char::from)
             .collect();
         assert!(visible.contains("WIREFRAME"));
+        assert!(visible.contains("CYBERCENTER LIVE"));
     }
     #[test]
     fn live_native_frame_has_real_metrics_and_pixel_layers() {

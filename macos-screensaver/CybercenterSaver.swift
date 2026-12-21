@@ -232,5 +232,32 @@ private final class CyberRenderer {
                 s.draw(at: CGPoint(x: r.midX - size.width / 2, y: r.midY - size.height / 2), withAttributes: a)
             }
         }
+        if activeLockLayout == true { softenLockCenter(context: context, bounds: bounds) }
+    }
+
+    private func softenLockCenter(context: CGContext, bounds: CGRect) {
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.clip(to: bounds)
+        let space = CGColorSpaceCreateDeviceRGB()
+        let locations: [CGFloat] = [0, 0.18, 0.82, 1]
+        let start = CGPoint(x: bounds.minX + bounds.width * 0.24, y: bounds.midY)
+        let end = CGPoint(x: bounds.minX + bounds.width * 0.76, y: bounds.midY)
+        // Saturation compositing preserves all text and pixel panels while
+        // neutralizing their colors through a feathered central band.
+        let neutral = [0.0, 1.0, 1.0, 0.0].map { alpha in
+            CGColor(colorSpace: space, components: [0.5, 0.5, 0.5, CGFloat(alpha)])!
+        }
+        if let gradient = CGGradient(colorsSpace: space, colors: neutral as CFArray, locations: locations) {
+            context.setBlendMode(.saturation)
+            context.drawLinearGradient(gradient, start: start, end: end, options: [])
+        }
+        let shade = [0.0, 0.25, 0.25, 0.0].map { alpha in
+            CGColor(colorSpace: space, components: [0, 0, 0, CGFloat(alpha)])!
+        }
+        if let gradient = CGGradient(colorsSpace: space, colors: shade as CFArray, locations: locations) {
+            context.setBlendMode(.normal)
+            context.drawLinearGradient(gradient, start: start, end: end, options: [])
+        }
     }
 }
