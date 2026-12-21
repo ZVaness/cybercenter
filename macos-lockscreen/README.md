@@ -2,6 +2,20 @@
 
 The `.saver` release 0.1.0 only selected the **Idle** route. This does not fulfill the original requirement of a live background behind the actual macOS clock and password controls.
 
+**Observed failure:** a later photograph of the physical loginwindow still showed the original bridge background despite the own-session saver/Locked assertion logs. Those logs do not establish that the separate physical loginwindow chose this provider. The live route does not satisfy the requested visible result as verified so far.
+
+A separate **static** loginwindow fallback writes a rendered Cybercenter frame only to the invoking account's `/Library/Caches/Desktop Pictures/<GeneratedUID>/lockscreen.png`. This is not a live dashboard: the numbers are those captured at render time. It does not modify Desktop/Idle descriptors, authentication, directory permissions or other accounts. The previous image is backed up privately, and restore refuses to overwrite an external change.
+
+```sh
+./macos-screensaver/smoke.sh --lock
+python3 macos-lockscreen/login-background.py --apply dist/lockscreen-preview.png
+# Revert only the still cache if it is still owned by Cybercenter:
+python3 macos-lockscreen/login-background.py --restore
+python3 -m unittest discover -s macos-lockscreen -p 'test_*.py'
+```
+
+Installed for octa and byte-verified on 2026-12-21. Its cache directory was empty before installation. It has **not** yet been visually confirmed in a newly opened system loginwindow; writing the cache is not proof that the currently open loginwindow reloaded it. The cache's role is also documented in [Animated's macOS 26/27 implementation notes](https://github.com/vlzuiev/animated/blob/master/docs/CONTRIBUTING.md#the-still-image). Neither this still fallback nor the experimental bridge should be reported as a completed live lock-screen integration.
+
 The per-user agent in this directory uses the private `Wallpaper.framework` display/presentation interfaces used by macOS. It reuses the existing renderer, without replacing authentication UI or placing a simulated login window on screen.
 
 ```sh

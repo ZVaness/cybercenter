@@ -1,5 +1,11 @@
 # Changelog
 
+## Separate static loginwindow image fallback — 2026-12-21
+
+- Recorded photographic evidence that the physical loginwindow still used the original bridge picture despite successful own-session saver/Locked assertion logs. The live result remains unsuccessful; lifecycle logs were insufficient evidence.
+- Added a separately labelled still-image installer for only the invoking account's loginwindow cache, with byte verification, private previous-image backup, atomic writes, owner/symlink guards and external-change preservation. No Desktop/Idle descriptor, authentication or existing directory permission is changed.
+- Rendered a fresh actual-bundle Cybercenter frame with the soft central treatment and installed it in octa's previously empty image cache. Static telemetry is captured at render time; no live update or current-window reload is claimed. Verified restore of absent/existing images, preservation of explicit user changes, invalid input and symlink rejection. Visual system-loginwindow confirmation remains outstanding.
+
 ## Keep the user's Desktop separate from lock presentation — 2026-12-21
 
 - Reverted the shared Desktop selection and restored octa's saved wallpaper. Removed the live Desktop promotion method; startup only recovers a legacy journal if present. Runtime lock activation uses the prewarmed Idle provider and direct confirmed lock-shield event.
