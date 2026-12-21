@@ -7,6 +7,23 @@ application.setActivationPolicy(.prohibited)
 enum Runtime { @MainActor static var bridge: LockScreenBridge? }
 
 if args.contains("--test-agents") { AgentTelemetry.test(); exit(0) }
+if args.contains("--test-session") {
+    let uidKey = kCGSessionUserIDKey as String
+    let consoleKey = kCGSessionOnConsoleKey as String
+    let doneKey = kCGSessionLoginDoneKey as String
+    let active: [String: Any] = [uidKey: 501, consoleKey: true, doneKey: true]
+    precondition(LockScreenBridge.sessionState(active, uid: 501)?.locked == false)
+    var locked = active
+    locked["CGSSessionScreenIsLocked"] = true
+    precondition(LockScreenBridge.sessionState(locked, uid: 501)?.locked == true)
+    var background = active
+    background[consoleKey] = false
+    precondition(LockScreenBridge.sessionState(background, uid: 501)?.locked == nil)
+    precondition(LockScreenBridge.sessionState(active, uid: 502) == nil)
+    precondition(LockScreenBridge.sessionState(nil, uid: 501) == nil)
+    print("PASS foreground unlock, confirmed lock, unknown background and foreign/missing session")
+    exit(0)
+}
 if args.contains("--collect-agents") {
     do { try AgentTelemetry.publish(); print("Published allowlisted local agent aggregates"); exit(0) }
     catch { fputs("\(error.localizedDescription)\n", stderr); exit(1) }
@@ -16,7 +33,7 @@ if args.contains("--probe") {
     let supported = LockScreenBridge.probe()
     print("Private wallpaper runtime:", supported ? "available" : "unavailable")
     if let state = LockScreenBridge.session() {
-        print("Own session on console:", state.onConsole, "locked:", state.locked)
+        print("Own session on console:", state.onConsole, "locked:", state.locked.map(String.init) ?? "unknown")
     } else { print("Own session state: unknown") }
     exit(supported ? 0 : 1)
 }
@@ -76,7 +93,7 @@ Task { @MainActor in
             exit(0)
         }
         if args.contains("--watch") {
-            try bridge.startWatching()
+            try await bridge.startWatching()
         } else {
             print("Usage: CybercenterLockScreenBridge --probe | --prewarm | --test-routes | --watch")
             exit(2)

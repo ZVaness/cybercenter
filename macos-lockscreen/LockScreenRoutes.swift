@@ -2,8 +2,8 @@ import Foundation
 import AppKit
 import Darwin
 
-/// Only Desktop descriptors are temporarily promoted, after a confirmed lock.
-/// On unlock, restore only descriptors still owned by this module.
+/// Arm Desktop before locking: loginwindow selects its provider at the shield
+/// edge. Preserve an exact journal for explicit removal, not per-lock churn.
 final class LockScreenRoutes {
     let store: URL
     let journal: URL
@@ -99,15 +99,15 @@ final class LockScreenRoutes {
     }
 
     @MainActor
-    func promoteForConfirmedLock() async throws {
-        guard LockScreenBridge.confirmedLocked() else { throw BridgeError.wrongSession }
+    func armDesktop() async throws {
+        guard LockScreenBridge.session() != nil else { throw BridgeError.wrongSession }
         if hasJournal {
             guard try isPromoted() else { throw BridgeError.concurrentChange }
             return
         }
         try validateSaver()
         try await withStoppedAgent {
-            guard LockScreenBridge.confirmedLocked() else { throw BridgeError.wrongSession }
+            guard LockScreenBridge.session() != nil else { throw BridgeError.wrongSession }
             let original = try Data(contentsOf: store)
             let (updated, saved) = try planPromotion(original)
             try FileManager.default.createDirectory(at: journal.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -119,6 +119,7 @@ final class LockScreenRoutes {
             }
             try updated.write(to: store, options: .atomic)
         }
+        guard try isPromoted() else { throw BridgeError.concurrentChange }
     }
 
     @MainActor
@@ -160,14 +161,20 @@ final class LockScreenRoutes {
 
     @MainActor
     private func restartAgent(excluding old: Set<pid_t>) async throws {
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = false
-        let url = URL(fileURLWithPath: "/System/Library/CoreServices/WallpaperAgent.app")
-        _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
-        let deadline = Date().addingTimeInterval(3)
+        // launchd owns this process; Launch Services refuses direct launches
+        // on modern macOS. Wait for the scoped service's automatic restart.
+        // A generation can respawn before the store transaction completes.
+        // Do not accept it as fresh: it already cached the previous Desktop.
+        // Terminate that scoped generation without an exit flush, which
+        // would overwrite the just-committed, journaled descriptors.
+        let raced = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.wallpaper.agent")
+            .filter { !old.contains($0.processIdentifier) && !$0.isTerminated }
+        for app in raced { app.forceTerminate() }
+        let excluded = old.union(raced.map(\.processIdentifier))
+        let deadline = Date().addingTimeInterval(10)
         repeat {
             let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.wallpaper.agent")
-            if apps.contains(where: { !old.contains($0.processIdentifier) && !$0.isTerminated }) { return }
+            if apps.contains(where: { !excluded.contains($0.processIdentifier) && !$0.isTerminated }) { return }
             try await Task.sleep(nanoseconds: 100_000_000)
         } while Date() < deadline
         throw BridgeError.agentUnavailable

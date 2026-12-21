@@ -1,5 +1,12 @@
 # Changelog
 
+## Native lock-edge activation correction — 2026-12-21
+
+- Replaced late Desktop promotion and a 500 ms polling-only trigger with a preselected Desktop route, a retained native Idle surface and direct Darwin lock-shield notifications. Confirmed foreground lock is still required before starting the system saver or requesting Locked presentation.
+- Preserve unknown background lock state rather than treating a missing flag as unlock. Restore the original Desktop on explicit removal; the armed route also selects Cybercenter for Desktop between locks.
+- Fixed a WallpaperAgent respawn race that accepted a generation caching the previous wallpaper. Drain that generation without a stale exit flush, let launchd restart it, and verify committed route ownership; removed unsupported direct Launch Services launches.
+- Added foreground/unlocked, confirmed-locked, background/unknown, missing and foreign-session regression cases. Signed bridge build, route restoration/concurrent-selection and collector checks passed. Installed for octa; both Desktop and Idle remain selected after real service restart. Visible native clock/password playback remains unverified while the physical console is a separate root loginwindow and octa is a background session.
+
 ## Soft central treatment on lock — 2026-12-21
 
 - Restored all six panels in the locked presentation, replacing the empty center and side-only layout with a feathered grayscale/dimming treatment beneath native macOS clock/password controls.

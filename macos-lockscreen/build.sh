@@ -13,4 +13,5 @@ xcrun swiftc -swift-version 5 -O -target arm64-apple-macos14.0 \
 codesign --force --sign - dist/CybercenterLockScreenBridge
 ./dist/CybercenterLockScreenBridge --probe
 ./dist/CybercenterLockScreenBridge --test-routes
+./dist/CybercenterLockScreenBridge --test-session
 ./dist/CybercenterLockScreenBridge --test-agents
