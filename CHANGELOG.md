@@ -1,5 +1,12 @@
 # Changelog
 
+## Live system LoginWindow renderer — prepared, 2026-12-21
+
+- Removed the unwanted static login image and restored the originally empty cache. Desktop remains unchanged. Live data, not a still or recording, is the acceptance requirement.
+- Added a separate LoginWindow LaunchAgent app using the public AppKit pre-login window property. It loads the real Cybercenter renderer, draws continuously below normal sign-in windows and accepts no keyboard/mouse focus or input. It renders no replacement clock or authentication UI and changes no wallpaper descriptor or authentication policy.
+- Restricted display to the known root/on-console/not-logged-in session and configured last account. Added rejection checks for ordinary users, other accounts, missing session fields and logged-in state. The bundled engine supports the forced lock composition and the existing bounded aggregate telemetry file in this explicit pre-login mode.
+- Built a nonrelocatable root-authorized installer with system-owned executable paths. Nonprivileged actual-module animation and scope checks pass; expanded package signatures and system-session LaunchAgent configuration are verified. pkgbuild emits four metadata write-permission warnings, but completes, and the extracted executable/bundle signatures verify. The package is prepared, NOT installed: current administrative execution requires a password. Visibility behind the real macOS 27 clock/password controls remains unverified until authorized installation and physical-screen testing.
+
 ## Separate static loginwindow image fallback — 2026-12-21
 
 - Recorded photographic evidence that the physical loginwindow still used the original bridge picture despite successful own-session saver/Locked assertion logs. The live result remains unsuccessful; lifecycle logs were insufficient evidence.

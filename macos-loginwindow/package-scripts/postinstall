@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+app='/Library/Application Support/CybercenterLoginBackground/CybercenterLoginBackground.app'
+plist='/Library/LaunchAgents/com.zvaness.cybercenter.loginbackground.plist'
+/usr/bin/codesign --verify --deep --strict "$app"
+/usr/sbin/chown -R root:wheel '/Library/Application Support/CybercenterLoginBackground' "$plist"
+/bin/chmod -R go-w '/Library/Application Support/CybercenterLoginBackground'
+/bin/chmod 644 "$plist"
+# An existing LoginWindow has its own bootstrap domain, not gui/<logged-in UID>.
+/usr/bin/python3 - "$plist" <<'PY'
+import plistlib, subprocess, sys
+root = plistlib.loads(subprocess.check_output(['/usr/sbin/ioreg','-a','-n','Root','-d','1']))
+def sessions(value):
+    if isinstance(value,dict):
+        yield from value.get('IOConsoleUsers',[])
+        for item in value.values(): yield from sessions(item)
+    elif isinstance(value,list):
+        for item in value: yield from sessions(item)
+for session in sessions(root):
+    if session.get('kCGSSessionUserIDKey') == 0 and session.get('kCGSSessionOnConsoleKey') is True:
+        audit = int(session['kCGSSessionAuditIDKey'])
+        domain = f'login/{audit}'
+        label = domain + '/com.zvaness.cybercenter.loginbackground'
+        if subprocess.run(['/bin/launchctl','print',label],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:
+            subprocess.run(['/bin/launchctl','bootstrap',domain,sys.argv[1]],check=True)
+        print('Loaded live renderer into current system LoginWindow domain')
+        break
+else:
+    print('Installed; renderer will load at the next system LoginWindow session')
+PY

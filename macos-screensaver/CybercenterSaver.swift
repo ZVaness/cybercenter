@@ -18,6 +18,9 @@ public final class CybercenterSaverView: ScreenSaverView {
     public override init?(frame: NSRect, isPreview: Bool) {
         super.init(frame: frame, isPreview: isPreview)
         previewLockLayout = isPreview ? ProcessInfo.processInfo.environment["CYBERCENTER_PREVIEW_LOCK"] == "1" : nil
+        if getuid() == 0 && ProcessInfo.processInfo.environment["CYBERCENTER_PRELOGIN"] == "1" {
+            previewLockLayout = true
+        }
         animationTimeInterval = 1.0 / 15.0
         // Supply a real first frame for native wallpaper snapshots, including
         // prewarmed hosts whose animation lifecycle has not started yet.
@@ -79,6 +82,10 @@ private final class CyberRenderer {
     private var activeLockLayout: Bool?
     private let previewLockLayout: Bool?
     private let accountHome: URL = {
+        if getuid() == 0 && ProcessInfo.processInfo.environment["CYBERCENTER_PRELOGIN"] == "1",
+           let home = ProcessInfo.processInfo.environment["CYBERCENTER_TELEMETRY_HOME"], home.hasPrefix("/Users/") {
+            return URL(fileURLWithPath: home)
+        }
         guard let record = getpwuid(getuid()), let directory = record.pointee.pw_dir else { return FileManager.default.homeDirectoryForCurrentUser }
         return URL(fileURLWithPath: String(cString: directory))
     }()
