@@ -42,4 +42,4 @@ requiring root. The ordinary executable refuses non-root operation. A real test
 must confirm moving telemetry behind the original system clock/password controls,
 normal password entry, preservation of Desktop and a second login-window cycle.
 
-Status: prepared for installation, not yet installed or visually verified.
+Status on 2026-12-21: installed successfully with administrator authorization. Package receipt, root ownership/non-writable code and expanded/installed code signatures verified. Original Desktop selections remain identical. No root LoginWindow session was active after installation, so automatic launch and appearance behind the native clock/password controls are still unverified. Computer Use currently refuses the transition with a previous-session-lock-in-progress message; waiting for a real LoginWindow transition.

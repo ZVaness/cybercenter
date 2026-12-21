@@ -1,5 +1,11 @@
 # Changelog
 
+## System LoginWindow package installed — 2026-12-21
+
+- Installed the live-renderer package with the user's administrator authorization; the standard macOS installer returned success and registered version 0.2.0.
+- Verified installed signatures, root ownership, no group/world-writable code or payload symlinks, and exact preservation of original Desktop content. No static image was reinstalled.
+- Installation finished while octa was the unlocked console, with no root LoginWindow session active. Automatic launch and visible live composition remain pending an actual LoginWindow transition; Computer Use refuses interaction while reporting an unfinished previous-session lock. No claim of visible success is made.
+
 ## Live system LoginWindow renderer — prepared, 2026-12-21
 
 - Removed the unwanted static login image and restored the originally empty cache. Desktop remains unchanged. Live data, not a still or recording, is the acceptance requirement.
