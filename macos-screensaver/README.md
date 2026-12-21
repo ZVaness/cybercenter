@@ -2,9 +2,17 @@
 
 This fork adds a native Apple Silicon `.saver` bundle using Cybercenter's original Rust renderer. A Swift `ScreenSaverView` composites the existing RGBA panels and terminal text directly through CoreGraphics/AppKit. No terminal emulator or video loop is involved.
 
-Six panels: live system telemetry, OPSEC simulation, wireframe, Matrix, starfield, and plasma. Telemetry cycles through overview, CPU, memory and GPU; OPSEC cycles through its six visual scenes. Target refresh: 15 FPS; hardware sampling: once per second. macOS retains responsibility for password entry and screen locking.
+Six panels: CPU overview, per-core CPU, local AI process groups, memory, GPU alternating with disk/network I/O, and one wireframe scene. Overview, cores and memory remain visible instead of rotating away. Target refresh: 15 FPS; hardware sampling: once per second. macOS retains responsibility for password entry and screen locking.
 
-The saver does not instantiate the network FeedManager or audio Capture, read saved Cybercenter config/credentials, or include file/process widgets. Hostname is replaced with `LOCAL MAC`; task data and mounted-volume paths are removed from the presentation snapshot. Upstream hardware acquisition uses native OS APIs plus the system `ioreg` utility for GPU/disk counters. Aggregate performance values remain visible to anyone looking at the display.
+The saver does not instantiate the network FeedManager or audio Capture or read saved Cybercenter config/credentials. Hostname is replaced with `LOCAL MAC`; task command lines and mounted-volume paths are removed from the presentation snapshot. Upstream hardware acquisition uses native OS APIs plus the system `ioreg` utility for GPU/disk counters. Aggregate performance values remain visible to anyone looking at the display.
+
+## AI process telemetry
+
+The existing per-user lock-screen service publishes `~/Library/Application Support/CybercenterSaver/agents.json` every 15 seconds. The renderer reads this allowlisted JSON every five seconds; snapshots older than 90 seconds become explicitly unavailable. No networking, extra service or new package dependency is used.
+
+Groups are Codex app, Codex CLI (including descendant tool processes), Octa gateway (launchd label `ai.octa.gateway`) and Ollama. CPU uses the macOS process scale, where 100% is one logical core. Memory is summed process RSS, so shared pages may be counted more than once. A running process is not proof of an active AI task, healthy gateway or successful model request. The panel states this distinction explicitly.
+
+The optional recent-chat count is a read-only aggregate over non-archived Codex thread update timestamps in the last 15 minutes. It is labelled as recently updated chats, not running agents. No titles, prompts, messages, credentials, command arguments, task descriptions or provider token counts are collected. The system host reads only the resulting aggregate file using the account home resolved from its UID; it does not open the Codex database. Failed source reads are shown as unavailable, not zero healthy activity. No permissions or container protections are changed.
 
 ## Build and verify
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## CPU and local AI telemetry dashboard — 2026-12-21
+
+- Reworked the six-panel wall into persistent CPU overview, individual CPU cores, local AI process telemetry, memory and alternating GPU/network/disk I/O; retained one wireframe scene.
+- Added aggregate CPU, summed RSS and process counts for Codex app, Codex CLI/tool descendants, Octa gateway and Ollama, plus a distinctly labelled recent-chat update count.
+- Added a collector to the existing lock-screen service, a bounded JSON bridge and explicit stale/unavailable states. No task activity is inferred from process presence; no prompts, titles, command arguments or credentials are displayed.
+- Added freshness/privacy/error-state tests and process-group/descendant accounting checks. The account-home snapshot path avoids writing into the protected system saver container; permissions remain unchanged.
+- Verified 313 Rust tests, warnings-denied Clippy, Swift collector tests, real-bundle rendering/restart/resize, and successful aggregate-file reads inside the system's legacyScreenSaver host. Updated the installed octa service and saver; preview images remain local because they contain live telemetry.
+
 ## Per-user native lock-screen agent — 2026-12-16
 
 - Added a per-user LaunchAgent for octa that waits for its own foreground session, promotes only its wallpaper descriptors after a confirmed lock, and requests the system's native locked presentation without changing authentication.

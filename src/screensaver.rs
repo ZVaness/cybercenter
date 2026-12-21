@@ -13,6 +13,11 @@ use crate::{
 use ratatui::{Terminal, backend::TestBackend, style::Modifier};
 use std::{collections::BTreeMap, ffi::c_void, sync::Arc};
 
+#[path = "screensaver_agents.rs"]
+mod agents;
+#[path = "screensaver_host.rs"]
+mod host_panels;
+
 #[repr(C)]
 pub struct NativeCell {
     text: [u8; 32],
@@ -30,6 +35,7 @@ struct Engine {
     elapsed: f64,
     sampled: f64,
     owner: std::thread::ThreadId,
+    agents: agents::AgentSnapshot,
 }
 
 impl Engine {
@@ -42,11 +48,11 @@ impl Engine {
         };
         let kinds = [
             Kind::System,
-            Kind::Opsec,
+            Kind::Manuals,
+            Kind::Manuals,
+            Kind::System,
+            Kind::System,
             Kind::Wireframe,
-            Kind::Matrix,
-            Kind::Starfield,
-            Kind::Plasma,
         ];
         let widgets = kinds
             .into_iter()
@@ -54,15 +60,21 @@ impl Engine {
             .map(|(i, kind)| {
                 let mut w = Widget::new(kind, &config);
                 w.id = format!("saver-{i}");
-                if kind == Kind::Opsec {
-                    w.title = "OPSEC / VISUAL SIMULATION".into();
-                }
+                w.title = [
+                    "CPU / OVERVIEW",
+                    "CPU / EVERY CORE",
+                    "AI AGENTS / LOCAL",
+                    "MEMORY",
+                    "GPU + DISK / NETWORK",
+                    "WIREFRAME",
+                ][i]
+                    .into();
                 w
             })
             .collect();
         config.dashboards = vec![Dashboard {
             id: "saver".into(),
-            name: "LOCAL LIVE / NO NETWORK / NO AUDIO".into(),
+            name: "CPU / MEMORY / AI AGENTS".into(),
             layout: DeskLayout::CommandGrid,
             widgets,
         }];
@@ -106,6 +118,7 @@ impl Engine {
             elapsed: 0.0,
             sampled: 1.0,
             owner: std::thread::current().id(),
+            agents: Default::default(),
         }
     }
 
@@ -142,18 +155,24 @@ impl Engine {
             self.sources.insert("system".into(), snap);
             self.sampled = 0.0;
         }
-        let pages = [
-            crate::telemetry::Page::Overview,
-            crate::telemetry::Page::Cpu,
-            crate::telemetry::Page::Memory,
-            crate::telemetry::Page::Gpu,
-        ];
-        self.view.telemetry_pages.insert(
-            "saver-0".into(),
-            pages[(self.elapsed as usize / 25) % pages.len()],
-        );
-        let ctrl = self.view.opsec_ctrls.entry("saver-1".into()).or_default();
-        ctrl.mode = crate::opsec::OpsecMode::from_index((self.elapsed as u64 / 20 % 6) as u8);
+        use crate::telemetry::Page;
+        for (index, page) in [
+            (0, Page::Overview),
+            (1, Page::Cpu),
+            (3, Page::Memory),
+            (
+                4,
+                if (self.elapsed as u64 / 20).is_multiple_of(2) {
+                    Page::Gpu
+                } else {
+                    Page::Io
+                },
+            ),
+        ] {
+            self.view
+                .telemetry_pages
+                .insert(format!("saver-{index}"), page);
+        }
         kitty::set_runtime_caps(GpuCaps {
             mode: GpuMode::KittyDirect,
             cell_w: cw.clamp(6, 32),
@@ -162,12 +181,22 @@ impl Engine {
         if self
             .terminal
             .draw(|frame| {
-                crate::ui::draw(frame, &self.view, &self.sources);
+                let mut hits = crate::layout::HitMap::default();
+                crate::ui::draw_with_fx(frame, &self.view, &self.sources, &mut hits, None);
+                if let Some(region) = hits.regions.iter().flatten().find(|h| h.target == crate::layout::HitTarget::Pane(2)) {
+                    agents::draw(frame, region.rect, &self.agents);
+                }
+                if let Some(host) = self.sources.get("system").and_then(|s| s.host.as_deref()) {
+                    for region in hits.regions.iter().flatten() {
+                        if region.target == crate::layout::HitTarget::Pane(1) { host_panels::cores(frame, region.rect, host); }
+                        if region.target == crate::layout::HitTarget::Pane(3) { host_panels::memory_summary(frame, region.rect, host); }
+                    }
+                }
                 // A saver has no interactive terminal commands.
                 let footer = ratatui::layout::Rect::new(0, rows - 2, cols, 2);
                 frame.render_widget(ratatui::widgets::Clear, footer);
                 frame.render_widget(
-                    ratatui::widgets::Paragraph::new("CYBERCENTER LIVE  /  LOCAL METRICS + VISUAL SIMULATIONS\nMOVE MOUSE OR PRESS A KEY TO RETURN TO macOS SIGN-IN")
+                    ratatui::widgets::Paragraph::new("CYBERCENTER LIVE  /  CPU + MEMORY + LOCAL AI PROCESSES\nPROCESS RUNNING DOES NOT MEAN AN AI TASK IS ACTIVE")
                         .style(ratatui::style::Style::default().fg(ratatui::style::Color::Rgb(105, 195, 165)).bg(ratatui::style::Color::Rgb(7, 17, 18))),
                     footer,
                 );
@@ -197,6 +226,33 @@ impl Engine {
             });
         }
         true
+    }
+}
+
+/// The caller supplies only the allowlisted aggregate snapshot, never chat text.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cc_saver_set_agents_json(
+    engine: *mut c_void,
+    bytes: *const u8,
+    len: usize,
+) -> bool {
+    let Some(engine) = (unsafe { engine.cast::<Engine>().as_mut() }) else {
+        return false;
+    };
+    if bytes.is_null() || len == 0 || len > 65536 {
+        engine.agents = Default::default();
+        return false;
+    }
+    let raw = unsafe { std::slice::from_raw_parts(bytes, len) };
+    match serde_json::from_slice(raw) {
+        Ok(snapshot) => {
+            engine.agents = snapshot;
+            true
+        }
+        Err(_) => {
+            engine.agents = Default::default();
+            false
+        }
     }
 }
 
@@ -269,13 +325,22 @@ mod tests {
         let mut engine = Engine::new();
         assert!(engine.frame(160, 54, 12, 20, 0.1));
         assert_eq!(engine.cells.len(), 160 * 54);
+        let visible: String = engine
+            .cells
+            .iter()
+            .flat_map(|cell| cell.text.iter().copied().take_while(|b| *b != 0))
+            .map(char::from)
+            .collect();
+        assert!(visible.contains("LOGICAL CORES"));
+        assert!(visible.contains("AI AGENTS"));
+        assert!(!visible.contains("Awaiting process sample"));
         assert!(engine.sources["system"].host.is_some());
         let mut layers = 0;
         kitty::visit_native_layers(|_, w, h, rgba| {
             assert_eq!(rgba.len(), w * h * 4);
             layers += 1;
         });
-        assert!(layers >= 4);
+        assert!(layers >= 1);
         let host = engine.sources["system"].host.as_ref().unwrap();
         assert_eq!(host.identity.hostname, "LOCAL MAC");
         assert!(host.tasks.is_empty());

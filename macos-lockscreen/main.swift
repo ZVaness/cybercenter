@@ -6,6 +6,12 @@ let application = NSApplication.shared
 application.setActivationPolicy(.prohibited)
 enum Runtime { @MainActor static var bridge: LockScreenBridge? }
 
+if args.contains("--test-agents") { AgentTelemetry.test(); exit(0) }
+if args.contains("--collect-agents") {
+    do { try AgentTelemetry.publish(); print("Published allowlisted local agent aggregates"); exit(0) }
+    catch { fputs("\(error.localizedDescription)\n", stderr); exit(1) }
+}
+
 if args.contains("--probe") {
     let supported = LockScreenBridge.probe()
     print("Private wallpaper runtime:", supported ? "available" : "unavailable")
@@ -63,9 +69,10 @@ Task { @MainActor in
             exit(0)
         }
 
-        if args.contains("--prewarm") {
+        if args.contains("--prewarm") || args.contains("--prewarm-check") {
             try await bridge.prewarm()
             print("Native wallpaper surface acquired; no lock or settings mutation requested")
+            if args.contains("--prewarm-check") { try await Task.sleep(nanoseconds: 5_000_000_000) }
             exit(0)
         }
         if args.contains("--watch") {

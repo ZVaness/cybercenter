@@ -14,6 +14,7 @@ final class LockScreenBridge {
     private var presentation: WallpaperPresentationModeAssertion?
     private var warmWindow: NSWindow?
     private var serviceTimer: Timer?
+    private var telemetryClock: DispatchSourceTimer?
     private var busy = false
     private var lockedSurface = false
     private var lastAttempt = Date.distantPast
@@ -67,6 +68,14 @@ final class LockScreenBridge {
         guard Self.probe(), Self.startSaverFunction != nil else { throw BridgeError.unsupported }
         try routes.validateSaver()
         writeStatus("waiting-for-octa-console")
+        let telemetry = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        telemetry.schedule(deadline: .now(), repeating: .seconds(15), leeway: .seconds(2))
+        telemetry.setEventHandler {
+            do { try AgentTelemetry.publish() }
+            catch { Self.logger.error("Agent telemetry unavailable: \(error.localizedDescription, privacy: .public)") }
+        }
+        telemetryClock = telemetry
+        telemetry.resume()
         serviceTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in await self?.reconcile() }
         }

@@ -2,6 +2,7 @@ import AppKit
 import ScreenSaver
 import CoreGraphics
 import os
+import Darwin
 
 private let saverLog = Logger(subsystem: "com.zvaness.cybercenter.screensaver", category: "lifecycle")
 
@@ -16,6 +17,10 @@ public final class CybercenterSaverView: ScreenSaverView {
     public override init?(frame: NSRect, isPreview: Bool) {
         super.init(frame: frame, isPreview: isPreview)
         animationTimeInterval = 1.0 / 15.0
+        // Supply a real first frame for native wallpaper snapshots, including
+        // prewarmed hosts whose animation lifecycle has not started yet.
+        renderer = CyberRenderer()
+        renderer?.update(size: frame.size, delta: 0)
         saverLog.info("Initialized saver; preview=\(isPreview)")
     }
     public required init?(coder: NSCoder) { super.init(coder: coder) }
@@ -25,7 +30,7 @@ public final class CybercenterSaverView: ScreenSaverView {
         guard !started else { return }
         started = true
         lastFrame = ProcessInfo.processInfo.systemUptime
-        renderer = CyberRenderer()
+        if renderer == nil { renderer = CyberRenderer() }
         renderer?.update(size: bounds.size, delta: 0.07)
         needsDisplay = true
         // Protected wallpaper hosts can throttle the standard saver timer.
@@ -67,6 +72,8 @@ public final class CybercenterSaverView: ScreenSaverView {
 
 private final class CyberRenderer {
     private var engine: UnsafeMutableRawPointer?
+    private var nextAgentRead: TimeInterval = 0
+    private var agentDataAvailable: Bool?
     private var cols = 160
     private var rows = 54
     private var cellW: CGFloat = 12
@@ -84,6 +91,23 @@ private final class CyberRenderer {
     deinit { if let engine { cc_saver_destroy(engine) } }
     func update(size: CGSize, delta: TimeInterval) {
         guard let engine, size.width > 0, size.height > 0 else { return }
+        let uptime = ProcessInfo.processInfo.systemUptime
+        if uptime >= nextAgentRead {
+            nextAgentRead = uptime + 5
+            // The producer uses the user's normal home, while the system host
+            // may report its sandbox container as Foundation's home directory.
+            let home = getpwuid(getuid()).flatMap { $0.pointee.pw_dir }.map { URL(fileURLWithPath: String(cString: $0)) } ?? FileManager.default.homeDirectoryForCurrentUser
+            let file = home.appendingPathComponent("Library/Application Support/CybercenterSaver/agents.json")
+            if let attrs = try? FileManager.default.attributesOfItem(atPath: file.path),
+               let bytes = attrs[.size] as? NSNumber, bytes.intValue <= 65536,
+               let data = try? Data(contentsOf: file) {
+                let accepted = data.withUnsafeBytes { raw in cc_saver_set_agents_json(engine, raw.bindMemory(to: UInt8.self).baseAddress, data.count) }
+                if agentDataAvailable != accepted { saverLog.info("Aggregate agent snapshot readable: \(accepted)"); agentDataAvailable = accepted }
+            } else {
+                _ = cc_saver_set_agents_json(engine, nil, 0)
+                if agentDataAvailable != false { saverLog.info("Aggregate agent snapshot unavailable to this host"); agentDataAvailable = false }
+            }
+        }
         cols = 160
         rows = max(48, min(80, Int(160 * size.height / size.width / 1.8)))
         cellW = size.width / CGFloat(cols)

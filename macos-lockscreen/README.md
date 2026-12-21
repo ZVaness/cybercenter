@@ -15,6 +15,8 @@ Probe and prewarm are non-mutating: probe checks symbols and the invoking user's
 
 The installer updates the local saver and installs `com.zvaness.cybercenter.lockscreen` in the invoking user's LaunchAgents. Its executable, status and private logs are stored in `~/Library/Application Support/CybercenterSaver/`. It runs `--watch` at login and after crashes. It neither switches users nor initiates a lock from an unlocked session.
 
+The same service also publishes allowlisted local AI process CPU/RSS/count aggregates every 15 seconds. `--collect-agents` publishes one snapshot and `--test-agents` runs synthetic process-group/descendant/error-state tests. Details and limits are documented in the saver README. No additional background service or network endpoint is added.
+
 The agent verifies the session UID against its own UID. It waits while that account is in the background or session state is unknown. On a confirmed foreground lock, it journals the exact Desktop descriptors, stops its own WallpaperAgent, promotes the Desktop route to Cybercenter, restarts that agent and acquires a native locked presentation. The request to refresh the system saver is guarded by a fresh foreground/locked-state check. The normal password controls remain owned by macOS.
 
 After unlock or departure from the console, it releases the native presentation and restores Desktop descriptors still owned by Cybercenter. Explicit user wallpaper changes win, and Idle choices are not overwritten during restoration. A journal surviving a crash is recovered on the next confirmed unlocked/background session. Backups/journals stay private and are not included in the repository.
